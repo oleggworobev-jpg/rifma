@@ -155,11 +155,12 @@ public/
 Приложение полностью статическое: `npm run build` кладёт в `dist/` HTML/JS/CSS и `dict.bin.gz`. Подойдёт любой
 статический хостинг (GitHub Pages, Vercel, Netlify, Cloudflare Pages).
 
-**GitHub Pages** настроен через Actions (`.github/workflows/deploy.yml`): каждый push в `main` запускает
-тесты, сборку и публикацию `dist/` на https://oleggworobev-jpg.github.io/rifma/. Для проекта на Pages в
-`vite.config.ts` задан `base: '/rifma/'`; для своего домена или корневого сайта его можно переопределить
-переменной окружения `BASE_PATH=/` при сборке. Путь к словарю строится относительно `document.baseURI`,
-поэтому подкаталог и смена домена подхватываются автоматически.
+**GitHub Pages** настроен так: workflow `.github/workflows/deploy.yml` на каждый push в `main` запускает
+тесты, сборку и публикацию содержимого `dist/` в ветку `gh-pages` (с файлом `.nojekyll`), а Pages отдаёт сайт
+из этой ветки: https://oleggworobev-jpg.github.io/rifma/. Для проекта на Pages в `vite.config.ts` задан
+`base: '/rifma/'`; для своего домена или корневого сайта его можно переопределить переменной окружения
+`BASE_PATH=/` при сборке. Путь к словарю строится относительно `document.baseURI`, поэтому подкаталог и смена
+домена подхватываются автоматически.
 
 Словарь отдаётся как `dict.bin.gz` (13,5 МБ) и распаковывается в воркере через `DecompressionStream('gzip')`;
 если хостинг сам добавит `Content-Encoding: gzip`, воркер определит это по magic-байтам и не станет
