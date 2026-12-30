@@ -7,7 +7,7 @@
  *  - data/raw/term2freq.dat — частотный словарь словоформ с частями речи
  *    (NLP_Datasets Козиева, CC0).
  *
- * Результат: public/dict.bin (формат RIFMA1, см. src/lib/dict-format.ts).
+ * Результат: public/dict.bin.gz (сжатый формат RIFMA1, см. src/lib/dict-format.ts).
  *
  * Запуск: npx tsx scripts/build-dictionary.ts
  */
@@ -553,13 +553,15 @@ function main(): void {
   if (off !== totalSize) throw new Error(`Несовпадение размера: ${off} != ${totalSize}`);
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(OUT_DIR, 'dict.bin'), Buffer.from(buffer));
-
   const tGzip = Date.now();
   const gz = zlib.gzipSync(Buffer.from(buffer), { level: 9 });
+  fs.writeFileSync(path.join(OUT_DIR, 'dict.bin.gz'), gz);
+  // на всякий случай убираем несжатый файл, если он остался от старой сборки
+  fs.rmSync(path.join(OUT_DIR, 'dict.bin'), { force: true });
 
   const info = {
     builtAt: new Date().toISOString(),
+    file: 'dict.bin.gz',
     words: wordCount,
     tails: tailCount,
     lookup: lookupCount,
@@ -578,7 +580,7 @@ function main(): void {
   console.log(`  хвостов: ${tailCount.toLocaleString('ru-RU')}`);
   console.log(`  индекс ударений: ${lookupCount.toLocaleString('ru-RU')}`);
   console.log(`  сырой размер: ${(totalSize / 1024 / 1024).toFixed(2)} МБ`);
-  console.log(`  gzip: ${(gz.length / 1024 / 1024).toFixed(2)} МБ (сжатие ${((Date.now() - tGzip) / 1000).toFixed(1)} с)`);
+  console.log(`  public/dict.bin.gz: ${(gz.length / 1024 / 1024).toFixed(2)} МБ (сжатие ${((Date.now() - tGzip) / 1000).toFixed(1)} с)`);
   console.log(`  всего времени: ${((Date.now() - tStart) / 1000).toFixed(1)} с`);
 
   // немного статистики по хвостам

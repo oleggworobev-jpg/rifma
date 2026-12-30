@@ -2,7 +2,7 @@
 
 /**
  * Веб-воркер: загружает словарь, держит его в памяти и обслуживает запросы поиска.
- * UI не блокируется даже во время загрузки и разбора 36 МБ индекса.
+ * UI не блокируется даже во время загрузки, распаковки и разбора индекса.
  */
 
 import { parseDictionary, type ParsedDictionary } from './dict-format';
@@ -29,41 +29,109 @@ function postProgress(stage: ProgressMessage['stage'], loaded: number, total: nu
   post({ type: 'progress', stage, loaded, total });
 }
 
+function isGzip(bytes: Uint8Array): boolean {
+  return bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+}
+
+function getDecompressionStream(): typeof DecompressionStream | null {
+  return typeof DecompressionStream !== 'undefined' ? DecompressionStream : null;
+}
+
+async function gunzipBuffer(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const DS = getDecompressionStream();
+  if (!DS) throw new Error('Браузер не поддерживает распаковку gzip. Обновите браузер.');
+  const gunzip = new DS('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>;
+  const stream = new Blob([buf]).stream().pipeThrough(gunzip);
+  return new Response(stream).arrayBuffer();
+}
+
+/**
+ * Загрузить словарь и вернуть сырой ArrayBuffer.
+ * Поддерживает и dict.bin.gz, и несжатый dict.bin (определяем по magic-байтам),
+ * поэтому файл можно отдавать с любого статического хостинга.
+ */
+async function loadDictionary(url: string): Promise<ArrayBuffer> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Не удалось загрузить словарь (HTTP ${res.status})`);
+  const total = Number(res.headers.get('content-length') ?? 0);
+
+  if (!res.body) {
+    const raw = await res.arrayBuffer();
+    return isGzip(new Uint8Array(raw)) ? gunzipBuffer(raw) : raw;
+  }
+
+  const reader = res.body.getReader();
+  const first = await reader.read();
+  if (first.done || !first.value) throw new Error('Файл словаря пуст');
+
+  const firstChunk = first.value;
+  const gzipped = isGzip(firstChunk);
+  if (gzipped && !getDecompressionStream()) {
+    throw new Error('Браузер не поддерживает распаковку gzip. Обновите браузер.');
+  }
+
+  let loaded = firstChunk.byteLength;
+  let lastReport = 0;
+  if (total > 0) {
+    lastReport = loaded;
+    postProgress('download', loaded, total);
+  }
+
+  // Поток исходных байтов: сначала первый уже прочитанный чанк, затем остальное.
+  const source = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(firstChunk);
+    },
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) {
+        controller.close();
+        return;
+      }
+      if (!value) return;
+      loaded += value.byteLength;
+      if (loaded - lastReport > 400_000 || (total > 0 && loaded >= total)) {
+        lastReport = loaded;
+        postProgress('download', loaded, total || loaded);
+      }
+      controller.enqueue(value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+
+  let output: ReadableStream<Uint8Array> = source;
+  if (gzipped) {
+    const DS = getDecompressionStream()!;
+    const gunzip = new DS('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>;
+    output = source.pipeThrough(gunzip);
+  }
+
+  const outReader = output.getReader();
+  const chunks: Uint8Array[] = [];
+  let outLen = 0;
+  for (;;) {
+    const { done, value } = await outReader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      outLen += value.byteLength;
+    }
+  }
+  const merged = new Uint8Array(outLen);
+  let off = 0;
+  for (const c of chunks) {
+    merged.set(c, off);
+    off += c.byteLength;
+  }
+  return merged.buffer;
+}
+
 async function init(dictUrl: string): Promise<void> {
   try {
     const t0 = performance.now();
-    const res = await fetch(dictUrl);
-    if (!res.ok) throw new Error(`Не удалось загрузить словарь (HTTP ${res.status})`);
-    const total = Number(res.headers.get('content-length') ?? 0);
-
-    let buffer: ArrayBuffer;
-    if (res.body) {
-      const reader = res.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let loaded = 0;
-      let lastReport = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          loaded += value.byteLength;
-          if (loaded - lastReport > 400_000 || (total > 0 && loaded >= total)) {
-            lastReport = loaded;
-            postProgress('download', loaded, total || loaded);
-          }
-        }
-      }
-      const merged = new Uint8Array(loaded);
-      let off = 0;
-      for (const c of chunks) {
-        merged.set(c, off);
-        off += c.byteLength;
-      }
-      buffer = merged.buffer;
-    } else {
-      buffer = await res.arrayBuffer();
-    }
+    const buffer = await loadDictionary(dictUrl);
 
     postProgress('parse', buffer.byteLength, buffer.byteLength);
     // даём браузеру перерисовать прогресс перед синхронным разбором

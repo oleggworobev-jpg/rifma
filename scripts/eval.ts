@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { parseDictionary } from '../src/lib/dict-format';
 import { createStressEngine, transcribeQuery, transcribeFromInfo } from '../src/lib/engine';
 import { searchRhymes, type SearchOptions } from '../src/lib/rhyme';
 
-const buf = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'public', 'dict.bin'));
+const gz = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'public', 'dict.bin.gz'));
+const buf = zlib.gunzipSync(gz);
 const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 const t0 = Date.now();
 const dict = parseDictionary(ab);

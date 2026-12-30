@@ -23,7 +23,7 @@ export default function App() {
     rhymeClient.onProgress = (p) => setEngine({ stage: p.stage, loaded: p.loaded, total: p.total });
     rhymeClient.onReady = (m) => setEngine({ ready: true, stage: 'ready', loaded: 1, total: 1, stats: m.stats, error: null });
     rhymeClient.onError = (message) => setEngine({ stage: 'error', error: message });
-    const dictUrl = new URL('dict.bin', document.baseURI).href;
+    const dictUrl = new URL('dict.bin.gz', document.baseURI).href;
     rhymeClient.init(dictUrl);
   }, [setEngine]);
 
@@ -51,7 +51,7 @@ export default function App() {
             Попробовать снова
           </button>
           <p className="mt-4 text-[11px] leading-relaxed text-white/25">
-            Файл словаря лежит рядом с приложением: <span className="font-mono">dict.bin</span> (~36 МБ, 11 МБ в gzip).
+            Файл словаря лежит рядом с приложением: <span className="font-mono">dict.bin.gz</span> (~13,5 МБ).
           </p>
         </div>
       </div>

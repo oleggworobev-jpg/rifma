@@ -16,7 +16,7 @@ function findBrowser() {
   throw new Error('Не найден Edge/Chrome. Укажите путь через переменную окружения BROWSER_PATH.');
 }
 
-const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173';
+const BASE = process.env.BASE_URL || 'http://127.0.0.1:4173/rifma/';
 fs.mkdirSync('docs', { recursive: true });
 
 const browser = await chromium.launch({ executablePath: findBrowser(), headless: true });

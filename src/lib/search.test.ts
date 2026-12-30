@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { parseDictionary, type ParsedDictionary } from './dict-format';
 import { createStressEngine, lookupWord, lookupWordVariants, transcribeFromInfo, transcribeQuery, type StressEngine } from './engine';
@@ -17,8 +18,9 @@ const baseOptions: SearchOptions = {
 };
 
 beforeAll(() => {
-  const buf = fs.readFileSync(path.resolve(process.cwd(), 'public', 'dict.bin'));
-  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+  const gz = fs.readFileSync(path.resolve(process.cwd(), 'public', 'dict.bin.gz'));
+  const raw = zlib.gunzipSync(gz);
+  const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer;
   dict = parseDictionary(ab);
   engine = createStressEngine(dict);
 });
